@@ -316,6 +316,14 @@ typedef uint16_t psa_key_bits_t;
  * conditionals. */
 #define PSA_MAX_KEY_BITS 0xfff8
 
+/* MBEDTLS_PSA_KEY_ATTRIBUTES_RESERVE_OWNER reserves the owner field of the key
+ * id, so that a client that does not encode the owner has the same
+ * psa_key_attributes_t size as a crypto service that does. */
+#if defined(MBEDTLS_PSA_KEY_ATTRIBUTES_RESERVE_OWNER) && \
+    defined(MBEDTLS_PSA_CRYPTO_KEY_ID_ENCODES_OWNER)
+#error "MBEDTLS_PSA_KEY_ATTRIBUTES_RESERVE_OWNER requires MBEDTLS_PSA_CRYPTO_KEY_ID_ENCODES_OWNER to be off"
+#endif
+
 struct psa_key_attributes_s {
     psa_key_type_t MBEDTLS_PRIVATE(type);
     psa_key_bits_t MBEDTLS_PRIVATE(bits);
@@ -333,12 +341,22 @@ struct psa_key_attributes_s {
      * struct
      */
     mbedtls_svc_key_id_t MBEDTLS_PRIVATE(id);
+#if defined(MBEDTLS_PSA_KEY_ATTRIBUTES_RESERVE_OWNER)
+    int32_t  MBEDTLS_PRIVATE(reserved);
+#endif /* MBEDTLS_PSA_KEY_ATTRIBUTES_RESERVE_OWNER */
 };
 
+#if defined(MBEDTLS_PSA_KEY_ATTRIBUTES_RESERVE_OWNER)
+#define PSA_KEY_ATTRIBUTES_INIT { PSA_KEY_TYPE_NONE, 0,                \
+                                  PSA_KEY_LIFETIME_VOLATILE,           \
+                                  PSA_KEY_POLICY_INIT,                 \
+                                  MBEDTLS_SVC_KEY_ID_INIT, 0 }
+#else
 #define PSA_KEY_ATTRIBUTES_INIT { PSA_KEY_TYPE_NONE, 0,            \
                                   PSA_KEY_LIFETIME_VOLATILE,       \
                                   PSA_KEY_POLICY_INIT,             \
                                   MBEDTLS_SVC_KEY_ID_INIT }
+#endif /* MBEDTLS_PSA_KEY_ATTRIBUTES_RESERVE_OWNER */
 
 static inline struct psa_key_attributes_s psa_key_attributes_init(void)
 {
