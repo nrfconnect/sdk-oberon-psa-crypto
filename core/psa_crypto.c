@@ -3286,7 +3286,7 @@ exit:
         *iv_length = 0;
         psa_cipher_abort(operation);
         if (iv != NULL) {
-            mbedtls_platform_zeroize(iv, default_iv_length);
+            mbedtls_platform_zeroize(iv, iv_size);
         }
     }
 
