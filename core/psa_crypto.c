@@ -4379,12 +4379,12 @@ psa_status_t psa_key_derivation_setup(psa_key_derivation_operation_t *operation,
     memset(&operation->ctx, 0, sizeof(operation->ctx));
 
 #if defined(PSA_WANT_ALG_PBKDF2_AES_CMAC_PRF_128)
-    if (alg == PSA_ALG_PBKDF2_AES_CMAC_PRF_128) {
+    if (kdf_alg == PSA_ALG_PBKDF2_AES_CMAC_PRF_128) {
         // ok
     } else
 #endif /* PSA_WANT_ALG_PBKDF2_AES_CMAC_PRF_128 */
 #if defined(PSA_WANT_ALG_SP800_108_COUNTER_CMAC)
-    if (alg == PSA_ALG_SP800_108_COUNTER_CMAC) {
+    if (kdf_alg == PSA_ALG_SP800_108_COUNTER_CMAC) {
         // ok
     } else
 #endif /* PSA_WANT_ALG_SP800_108_COUNTER_CMAC */
