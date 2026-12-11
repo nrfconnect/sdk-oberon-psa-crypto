@@ -171,7 +171,13 @@ size_t psa_key_slot_volatile_slice_count(void)
  * functions.
  */
 
+#if defined(MBEDTLS_PSA_KEY_STORE_EXTERNAL)
+/* The integration supplies the array and its length at runtime
+ * (psa_key_slots_configure()), so the slice length is a global. */
+#define PERSISTENT_KEY_CACHE_COUNT global_data.key_slot_count
+#else /* MBEDTLS_PSA_KEY_STORE_EXTERNAL */
 #define PERSISTENT_KEY_CACHE_COUNT MBEDTLS_PSA_KEY_SLOT_COUNT
+#endif /* MBEDTLS_PSA_KEY_STORE_EXTERNAL */
 #define KEY_SLICE_COUNT 1u
 #define KEY_SLOT_CACHE_SLICE_INDEX 0
 
@@ -182,6 +188,9 @@ typedef struct {
 #if defined(MBEDTLS_PSA_KEY_STORE_DYNAMIC)
     psa_key_slot_t *key_slices[KEY_SLICE_COUNT];
     size_t first_free_slot_index[KEY_SLOT_VOLATILE_SLICE_COUNT];
+#elif defined(MBEDTLS_PSA_KEY_STORE_EXTERNAL)
+    psa_key_slot_t *key_slots;
+    size_t key_slot_count;
 #else /* MBEDTLS_PSA_KEY_STORE_DYNAMIC */
     psa_key_slot_t key_slots[MBEDTLS_PSA_KEY_SLOT_COUNT];
 #endif /* MBEDTLS_PSA_KEY_STORE_DYNAMIC */
@@ -295,6 +304,48 @@ static inline psa_key_slot_t *get_key_slot(size_t slice_idx, size_t slot_idx)
     return &global_data.key_slices[slice_idx][slot_idx];
 }
 
+#elif defined(MBEDTLS_PSA_KEY_STORE_EXTERNAL)
+
+static inline size_t key_slice_length(size_t slice_idx)
+{
+    (void) slice_idx;
+    return global_data.key_slot_count;
+}
+
+static inline psa_key_slot_t *get_volatile_key_slot(psa_key_id_t key_id)
+{
+    size_t slot_idx = key_id - PSA_KEY_ID_VOLATILE_MIN;
+    if (slot_idx >= global_data.key_slot_count) {
+        return NULL;
+    }
+    return &global_data.key_slots[slot_idx];
+}
+
+static inline psa_key_slot_t *get_persistent_key_slot(size_t slot_idx)
+{
+    return &global_data.key_slots[slot_idx];
+}
+
+static inline psa_key_slot_t *get_key_slot(size_t slice_idx, size_t slot_idx)
+{
+    (void) slice_idx;
+    return &global_data.key_slots[slot_idx];
+}
+
+psa_status_t psa_key_slots_configure(psa_key_slot_t *slots, size_t count)
+{
+    if (slots == NULL || count == 0 ||
+        count > PSA_KEY_ID_VOLATILE_MAX - PSA_KEY_ID_VOLATILE_MIN + 1) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+    if (psa_get_key_slots_initialized()) {
+        return PSA_ERROR_BAD_STATE;
+    }
+    global_data.key_slots = slots;
+    global_data.key_slot_count = count;
+    return PSA_SUCCESS;
+}
+
 #else /* MBEDTLS_PSA_KEY_STORE_DYNAMIC */
 
 static inline size_t key_slice_length(size_t slice_idx)
@@ -387,7 +438,7 @@ static psa_status_t psa_get_and_lock_key_slot_in_memory(
                 break;
             }
         }
-        status = (slot_idx < MBEDTLS_PSA_KEY_SLOT_COUNT) ?
+        status = (slot_idx < PERSISTENT_KEY_CACHE_COUNT) ?
                  PSA_SUCCESS : PSA_ERROR_DOES_NOT_EXIST;
     } else {
         return PSA_ERROR_INVALID_HANDLE;
@@ -411,6 +462,13 @@ psa_status_t psa_initialize_key_slots(void)
                        sizeof(*global_data.key_slices[KEY_SLOT_CACHE_SLICE_INDEX]));
     if (global_data.key_slices[KEY_SLOT_CACHE_SLICE_INDEX] == NULL) {
         return PSA_ERROR_INSUFFICIENT_MEMORY;
+    }
+#elif defined(MBEDTLS_PSA_KEY_STORE_EXTERNAL)
+    /* The integration's array is zero-initialized when configured and
+     * psa_wipe_all_key_slots() leaves every slot empty, as for the static
+     * array below. */
+    if (global_data.key_slots == NULL) {
+        return PSA_ERROR_BAD_STATE;
     }
 #else /* MBEDTLS_PSA_KEY_STORE_DYNAMIC */
     /* Nothing to do: program startup and psa_wipe_all_key_slots() both
