@@ -28,12 +28,12 @@
 
 /** The maximum value for a volatile key identifier.
  */
-#if defined(MBEDTLS_PSA_KEY_STORE_DYNAMIC)
+#if defined(MBEDTLS_PSA_KEY_STORE_DYNAMIC) || defined(MBEDTLS_PSA_KEY_STORE_EXTERNAL)
 #define PSA_KEY_ID_VOLATILE_MAX (MBEDTLS_PSA_KEY_ID_BUILTIN_MIN - 1)
-#else /* MBEDTLS_PSA_KEY_STORE_DYNAMIC */
+#else /* MBEDTLS_PSA_KEY_STORE_DYNAMIC || MBEDTLS_PSA_KEY_STORE_EXTERNAL */
 #define PSA_KEY_ID_VOLATILE_MAX                                 \
     (PSA_KEY_ID_VOLATILE_MIN + MBEDTLS_PSA_KEY_SLOT_COUNT - 1)
-#endif /* MBEDTLS_PSA_KEY_STORE_DYNAMIC */
+#endif /* MBEDTLS_PSA_KEY_STORE_DYNAMIC || MBEDTLS_PSA_KEY_STORE_EXTERNAL */
 
 /** Test whether a key identifier is a volatile key identifier.
  *
@@ -92,10 +92,36 @@ static inline int psa_key_id_is_volatile(psa_key_id_t key_id)
 psa_status_t psa_get_and_lock_key_slot(mbedtls_svc_key_id_t key,
                                        psa_key_slot_t **p_slot);
 
+#if defined(MBEDTLS_PSA_KEY_STORE_EXTERNAL)
+/** Hand the static key store the array it keeps its key slots in.
+ *
+ * With #MBEDTLS_PSA_KEY_STORE_EXTERNAL the core owns no key slot array of its
+ * own; the integration supplies one before psa_crypto_init(). The array must
+ * be zero-initialized and must stay valid, and unused by anything else, until
+ * psa_wipe_all_key_slots() has run.
+ *
+ * \param slots         The key slot array.
+ * \param count         Its length. Volatile key identifiers are
+ *                      #PSA_KEY_ID_VOLATILE_MIN + the slot index, so the
+ *                      length is bounded by the volatile key identifier
+ *                      range.
+ *
+ * \retval #PSA_SUCCESS
+ * \retval #PSA_ERROR_INVALID_ARGUMENT
+ *         \p slots is NULL, \p count is 0, or \p count exceeds the volatile
+ *         key identifier range.
+ * \retval #PSA_ERROR_BAD_STATE
+ *         The key slots are initialized.
+ */
+psa_status_t psa_key_slots_configure(psa_key_slot_t *slots, size_t count);
+#endif /* MBEDTLS_PSA_KEY_STORE_EXTERNAL */
+
 /** Initialize the key slot structures.
  *
  * \retval #PSA_SUCCESS
- *         Currently this function always succeeds.
+ * \retval #PSA_ERROR_BAD_STATE
+ *         With #MBEDTLS_PSA_KEY_STORE_EXTERNAL, no key slot array has been
+ *         configured.
  */
 psa_status_t psa_initialize_key_slots(void);
 
